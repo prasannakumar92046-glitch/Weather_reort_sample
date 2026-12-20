@@ -1,0 +1,229 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Report</title>
+
+    <link rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            background: #eaf4ff;
+            margin: 0;
+            padding: 20px;
+        }
+
+        input, button {
+            padding: 12px;
+            margin: 8px;
+        }
+
+        button {
+            background: blue;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+
+        #map {
+            height: 400px;
+            margin: 20px auto;
+            max-width: 900px;
+        }
+
+        #weather {
+            background: white;
+            padding: 20px;
+            margin: 20px auto;
+            max-width: 600px;
+            border-radius: 12px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>🌦️ Weather Report</h1>
+
+    <p>Search a place or select a location on the map</p>
+
+    <input
+        type="text"
+        id="city"
+        placeholder="Enter city name"
+    >
+
+    <button onclick="searchCity()">Search</button>
+
+    <h3>Or select a location from the map</h3>
+
+    <div id="map"></div>
+
+    <div id="weather">
+        <h2>Weather Details</h2>
+        <p>Search a city or click on the map.</p>
+    </div>
+
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+
+        // 1. Initialize map
+
+        let map = L.map('map').setView(
+            [20.5937, 78.9629],  // India
+            5
+        );
+
+        L.tileLayer(
+            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+            {
+                attribution: '&copy; OpenStreetMap contributors'
+            }
+        ).addTo(map);
+
+
+        // Marker variable
+
+        let marker = null;
+
+
+        // 2. Search city by name
+
+        async function searchCity() {
+
+            let city = document.getElementById("city").value.trim();
+
+            if (city === "") {
+                alert("Enter a place name");
+                return;
+            }
+
+            try {
+
+                let url =
+                `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1&language=en&format=json`;
+
+                let res = await fetch(url);
+                let data = await res.json();
+
+                if (!data.results || data.results.length === 0) {
+                    alert("Place not found");
+                    return;
+                }
+
+                let latitude = data.results[0].latitude;
+                let longitude = data.results[0].longitude;
+                let place = data.results[0].name;
+
+                getWeather(latitude, longitude, place);
+
+            }
+            catch(error) {
+                console.log(error);
+                alert("Unable to search location");
+            }
+        }
+
+
+        // 3. Get weather using coordinates
+
+        async function getWeather(latitude, longitude, place) {
+
+            try {
+
+                let url =
+                `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m&timezone=auto`;
+
+                let res = await fetch(url);
+
+                let data = await res.json();
+
+                let current = data.current;
+
+                // Update map location
+
+                map.setView([latitude, longitude], 12);
+
+                if (marker) {
+                    marker.setLatLng([latitude, longitude]);
+                }
+                else {
+                    marker = L.marker([latitude, longitude]).addTo(map);
+                }
+
+                marker.bindPopup(place).openPopup();
+
+
+                // Display weather
+
+                document.getElementById("weather").innerHTML = `
+
+                    <h2>Weather Report: ${place}</h2>
+
+                    <h1>🌡️ ${current.temperature_2m}°C</h1>
+
+                    <p>Feels Like:
+                    ${current.apparent_temperature}°C</p>
+
+                    <p>💧 Humidity:
+                    ${current.relative_humidity_2m}%</p>
+
+                    <p>🌧️ Rain:
+                    ${current.precipitation} mm</p>
+
+                    <p>💨 Wind Speed:
+                    ${current.wind_speed_10m} km/h</p>
+
+                    <p>Weather Code:
+                    ${current.weather_code}</p>
+
+                `;
+
+            }
+            catch(error) {
+
+                console.log(error);
+                alert("Unable to fetch weather");
+
+            }
+        }
+
+
+        // 4. Get weather when user clicks map
+
+        map.on('click', async function(event) {
+
+            let latitude = event.latlng.lat;
+            let longitude = event.latlng.lng;
+
+            try {
+
+                let url =
+                `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`;
+
+                let res = await fetch(url);
+                let data = await res.json();
+
+                let place = data.name || data.display_name || "Unknown Location";
+
+                getWeather(latitude, longitude, place);
+
+            }
+            catch(error) {
+                console.log(error);
+                alert("Unable to get place name");
+            }
+
+        });
+
+    </script>
+
+</body>
+</html>
